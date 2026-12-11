@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FakeNews AI — Fake News Detection Dashboard</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=v) }}">
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <div class="brand"><span class="logo">V</span><div><b>FakeNews AI</b><small>Fake News Detector</small></div></div>
+  <nav>
+    <a href="#overview" data-view="overview" class="active"><i>▦</i>Overview</a>
+    <a href="#analyze" data-view="analyze"><i>⌕</i>Analyze Article</a>
+    <a href="#batch" data-view="batch"><i>☰</i>Batch Analysis</a>
+    <a href="#model" data-view="model"><i>◎</i>Model Performance</a>
+    <a href="#history" data-view="history"><i>↺</i>History</a>
+  </nav>
+  <div class="side-foot"><div class="pill" id="healthPill"><span class="dot"></span><span id="healthTxt">Connecting…</span></div>
+  <small>PassiveAggressive · TF-IDF · v{{ v }}</small></div>
+</aside>
+
+<main>
+  <header class="topbar">
+    <button class="icon-btn menu" id="menuBtn" aria-label="Menu">☰</button>
+    <h1 id="pageTitle">Overview</h1>
+    <div class="top-actions"><button class="icon-btn" id="themeBtn" title="Toggle theme">◐</button></div>
+  </header>
+
+  <!-- OVERVIEW -->
+  <section class="view active" id="view-overview">
+    <div class="kpis" id="kpis"></div>
+    <div class="grid g3">
+      <div class="card"><h3>Class balance</h3><div class="chart-box sm"><canvas id="chClass"></canvas></div></div>
+      <div class="card span2"><h3>Articles by subject</h3><div class="chart-box sm"><canvas id="chSubject"></canvas></div></div>
+    </div>
+    <div class="grid g2">
+      <div class="card"><h3>Publication timeline <small>articles per month</small></h3><div class="chart-box"><canvas id="chTimeline"></canvas></div></div>
+      <div class="card"><h3>Article length distribution <small>words</small></h3><div class="chart-box"><canvas id="chWords"></canvas></div></div>
+    </div>
+    <div class="grid g2">
+      <div class="card"><h3>Top words in <span class="tag fake">Fake</span> news</h3><div class="chart-box"><canvas id="chTopFake"></canvas></div></div>
+      <div class="card"><h3>Top words in <span class="tag real">Real</span> news</h3><div class="chart-box"><canvas id="chTopReal"></canvas></div></div>
+    </div>
+    <div class="note"><b>Insight:</b> The word “reuters” is among the most frequent terms in <i>real</i> articles — wire-service bylines are a strong dataset signal. The model is excellent on this dataset, but may rely on such style cues, so treat results on other sources as indicative, not definitive.</div>
+  </section>
+
+  <!-- ANALYZE -->
+  <section class="view" id="view-analyze">
+    <div class="grid g-analyze">
+      <div class="card">
+        <h3>Article input</h3>
+        <label class="lbl">Headline <small>(optional)</small></label>
+        <input id="inTitle" class="input" placeholder="Paste or type the headline…">
+        <label class="lbl">Article text</label>
+        <textarea id="inText" class="input" rows="11" placeholder="Paste the full article text here (longer articles give more reliable results)…"></textarea>
+        <div class="row between"><span class="muted" id="wc">0 words</span>
+          <div class="row gap"><button class="btn ghost" id="btnClear">Clear</button><button class="btn primary" id="btnAnalyze">Analyze article</button></div></div>
+        <div class="err" id="anErr"></div>
+        <h4 class="mt">Try a sample <button class="link" id="btnReload">↻ shuffle</button></h4>
+        <div class="samples" id="samples"></div>
+      </div>
+      <div class="card result" id="resultCard">
+        <div class="empty" id="resEmpty"><div class="big">⌕</div><p>Paste an article and click <b>Analyze</b> to see the verdict, confidence and the words that influenced it.</p></div>
+        <div id="resBody" hidden>
+          <div class="verdict-row">
+            <div class="gauge"><svg viewBox="0 0 200 115"><path d="M15 100 A85 85 0 0 1 185 100" class="g-bg"/><path id="gArc" d="M15 100 A85 85 0 0 1 185 100" class="g-fg" pathLength="100"/></svg>
+              <div class="g-val"><b id="gPct">0%</b><small>probability fake</small></div></div>
+            <div><div class="badge" id="vBadge">—</div><p class="muted" id="vConf"></p><div class="chips" id="vChips"></div></div>
+          </div>
+          <div id="vWarn"></div>
+          <h4>Influential terms</h4>
+          <div class="grid g2 tight"><div><div class="mini tagf">Pushes toward FAKE</div><div id="tFake"></div></div><div><div class="mini tagr">Pushes toward REAL</div><div id="tReal"></div></div></div>
+          <h4>Annotated text <small class="muted">red → fake signal · green → real signal</small></h4>
+          <div class="annot" id="annot"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BATCH -->
+  <section class="view" id="view-batch">
+    <div class="card">
+      <h3>Batch analysis</h3>
+      <p class="muted">Upload a CSV with a <code>text</code> column (optional <code>title</code>). No row limit — large files are processed in the background with live progress.</p>
+      <div class="drop" id="drop"><input type="file" id="file" accept=".csv" hidden><div class="big">⇪</div><p><b>Click to choose</b> or drag &amp; drop a CSV file</p><small id="fileName" class="muted"></small></div>
+      <div class="row gap mt"><button class="btn primary" id="btnBatch" disabled>Run analysis</button><a class="btn ghost" id="btnDl" hidden>Download full results CSV</a><button class="btn ghost" id="btnTpl">Download template</button></div>
+      <div class="err" id="bErr"></div>
+    </div>
+    <div class="card" id="progCard" hidden><div class="row between" style="margin-top:0"><b id="progTxt">Processing…</b><span class="muted" id="progPct">0%</span></div><div class="bar big-bar"><i id="progBar" style="width:0;background:var(--accent2)"></i></div></div>
+    <div id="batchOut" hidden>
+      <div class="kpis" id="bKpis"></div>
+      <div class="card">
+        <div class="row between" style="margin-top:0"><div class="row gap"><label class="muted">Show</label><select id="bFilter" class="input" style="width:auto;padding:6px 10px"><option value="">All rows</option><option>Fake</option><option>Real</option></select></div>
+          <div class="row gap"><button class="btn ghost" id="bPrev">‹ Prev</button><span class="muted" id="bPage"></span><button class="btn ghost" id="bNext">Next ›</button></div></div>
+        <div class="table-wrap mt"><table id="bTable"><thead><tr><th>#</th><th>Title / snippet</th><th>Verdict</th><th>P(fake)</th><th>Confidence</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODEL -->
+  <section class="view" id="view-model">
+    <div class="kpis" id="mKpis"></div>
+    <div class="grid g3">
+      <div class="card"><h3>Confusion matrix <small>test set</small></h3><div id="cm"></div></div>
+      <div class="card span2"><h3>ROC curve</h3><div class="chart-box"><canvas id="chRoc"></canvas></div></div>
+    </div>
+    <div class="grid g2">
+      <div class="card"><h3>Model comparison <small>test set</small></h3><div class="chart-box"><canvas id="chCmp"></canvas></div></div>
+      <div class="card"><h3>Detailed metrics</h3><div class="table-wrap"><table id="cmpTable"></table></div></div>
+    </div>
+    <div class="note"><b>About the confidence score:</b> Passive-Aggressive classifiers do not output true probabilities. The dashboard converts the decision margin to a 0–100% score with a logistic squash; treat it as a relative confidence, not a calibrated probability.</div>
+  </section>
+
+  <!-- HISTORY -->
+  <section class="view" id="view-history">
+    <div class="kpis" id="hKpis"></div>
+    <div class="grid g3">
+      <div class="card"><h3>Verdict split</h3><div class="chart-box sm"><canvas id="chHistSplit"></canvas></div></div>
+      <div class="card span2"><h3>Analyses per day</h3><div class="chart-box sm"><canvas id="chHistDay"></canvas></div></div>
+    </div>
+    <div class="card">
+      <div class="row between"><h3>Recent analyses</h3><div class="row gap"><a class="btn ghost" href="/api/history/export">Export CSV</a><button class="btn danger" id="btnWipe">Clear history</button></div></div>
+      <div class="table-wrap"><table id="hTable"><thead><tr><th>Time</th><th>Title / snippet</th><th>Source</th><th>Verdict</th><th>Confidence</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+<script src="{{ url_for('static', filename='vendor/chart.umd.js') }}"></script>
+<script src="{{ url_for('static', filename='js/app.js', v=v) }}"></script>
+</body>
+</html>
